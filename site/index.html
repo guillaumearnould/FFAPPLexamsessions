@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://unpkg.com/leaflet@1.9.4/; style-src 'self' https://unpkg.com/leaflet@1.9.4/; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="robots" content="noindex">
+  <title>Examens FFA : centres surveillés</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" defer></script>
+  <script src="app.js" type="module"></script>
+</head>
+<body>
+  <header>
+    <h1>Examens théoriques FFA</h1>
+    <p id="checked">Chargement…</p>
+  </header>
+
+  <div id="map" role="region" aria-label="Carte des centres d'examen"></div>
+
+  <main>
+    <section class="radius">
+      <label for="radius">Rayon autour de <span id="origin">l'origine</span></label>
+      <output id="radius-value" for="radius"></output>
+      <input id="radius" type="range" min="25" max="600" step="5" disabled>
+      <p id="summary"></p>
+      <ul class="legend">
+        <li><i class="dot open"></i>Surveillé, places</li>
+        <li><i class="dot full"></i>Surveillé, complet</li>
+        <li><i class="dot off"></i>Non surveillé</li>
+      </ul>
+    </section>
+
+    <div id="warnings"></div>
+
+    <section>
+      <h2>Centres</h2>
+      <ul id="centres"></ul>
+    </section>
+
+    <section class="actions">
+      <h2>Configuration</h2>
+      <div class="buttons">
+        <button id="copy" type="button">Copier la config</button>
+        <a id="edit" class="button" target="_blank" rel="noopener" hidden>Modifier sur GitHub</a>
+      </div>
+      <pre id="config-text" hidden></pre>
+
+      <details id="token-panel">
+        <summary>Token GitHub <span id="token-state"></span></summary>
+        <p>Permet d'enregistrer depuis cette page. Token fine-grained limité à ce dépôt, permission Contents en lecture et écriture. Il reste dans ce navigateur et n'est envoyé qu'à api.github.com.</p>
+        <form id="token-form">
+          <label for="token">Token</label>
+          <input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+          <div class="buttons">
+            <button type="submit">Mémoriser</button>
+            <button id="forget" type="button" hidden>Oublier</button>
+          </div>
+        </form>
+      </details>
+    </section>
+  </main>
+
+  <aside id="bar" aria-label="État de la configuration" hidden>
+    <div id="changes">
+      <strong>Modifications non enregistrées</strong>
+      <ul id="diff"></ul>
+      <div class="buttons">
+        <button id="save" type="button" class="primary" hidden>Enregistrer</button>
+        <button id="copy-changes" type="button">Copier la config</button>
+        <button id="reset" type="button">Annuler</button>
+      </div>
+    </div>
+    <p id="status" role="status"></p>
+  </aside>
+</body>
+</html>
