@@ -1,6 +1,7 @@
 package ffa
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -14,10 +15,12 @@ const (
 
 	userAgent   = "ffasessions/1.0"
 	maxPageSize = 10 << 20
-	attempts    = 3
+	attempts    = 5
 )
 
-// Fetch downloads the sessions page, retrying on transient failures.
+// Fetch downloads the sessions page, retrying on transient failures. The site
+// sometimes answers 200 without the list of centres, when its own backend is
+// slow, so a page that cannot be parsed is retried too.
 func Fetch(ctx context.Context, client *http.Client, url string, backoff time.Duration) ([]byte, error) {
 	var lastErr error
 	for i := range attempts {
@@ -30,11 +33,14 @@ func Fetch(ctx context.Context, client *http.Client, url string, backoff time.Du
 		}
 		body, err := fetchOnce(ctx, client, url)
 		if err == nil {
+			_, err = Parse(bytes.NewReader(body))
+		}
+		if err == nil {
 			return body, nil
 		}
 		lastErr = err
 	}
-	return nil, fmt.Errorf("page FFA inaccessible après %d essais : %w", attempts, lastErr)
+	return nil, fmt.Errorf("page FFA inutilisable après %d essais : %w", attempts, lastErr)
 }
 
 func fetchOnce(ctx context.Context, client *http.Client, url string) ([]byte, error) {

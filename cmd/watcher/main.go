@@ -57,7 +57,10 @@ func start() error {
 		if input != "" {
 			return os.ReadFile(input)
 		}
-		return ffa.Fetch(ctx, client, ffa.PageURL, 5*time.Second)
+		// Leaves time to send an alert before the overall deadline.
+		ctx, cancel := context.WithTimeout(ctx, 150*time.Second)
+		defer cancel()
+		return ffa.Fetch(ctx, client, ffa.PageURL, 10*time.Second)
 	}
 
 	if dryRun {

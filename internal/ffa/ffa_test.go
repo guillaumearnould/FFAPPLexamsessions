@@ -122,17 +122,33 @@ func TestNormalize(t *testing.T) {
 }
 
 func TestFetchRetries(t *testing.T) {
+	valid := document(row("1", "A", "2"))
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if calls++; calls < 3 {
+		switch calls++; calls {
+		case 1:
 			w.WriteHeader(http.StatusBadGateway)
-			return
+		case 2:
+			w.Write([]byte(strings.ReplaceAll(valid, "jSonCoordinates", "div")))
+		default:
+			w.Write([]byte(valid))
 		}
-		w.Write([]byte("ok"))
 	}))
 	defer srv.Close()
 	body, err := Fetch(context.Background(), srv.Client(), srv.URL, 0)
-	if err != nil || string(body) != "ok" || calls != 3 {
+	if err != nil || string(body) != valid || calls != 3 {
 		t.Fatalf("body %q, err %v, %d appels", body, err, calls)
+	}
+}
+
+func TestFetchGivesUp(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		w.Write([]byte("<html></html>"))
+	}))
+	defer srv.Close()
+	if _, err := Fetch(context.Background(), srv.Client(), srv.URL, 0); err == nil || calls != attempts {
+		t.Fatalf("err %v, %d appels", err, calls)
 	}
 }
