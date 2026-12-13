@@ -1,7 +1,11 @@
+import { $, element, formatDate, plural } from './dom.js';
 import { ConflictError, isRepository, readConfig, writeConfig } from './github.js';
 import { diffConfig, distanceFrom, formatConfig, inRange, isWatched, modeOf, withMode } from './lib.js';
+import { initTrends, renderTrends } from './trends.js';
+import { open, PasswordError } from './vault.js';
 
 const TOKEN_KEY = 'ffasessions.token';
+const PASSWORD_KEY = 'ffasessions.password';
 const POPUP_SESSIONS = 5;
 const MODES = [['auto', 'Auto'], ['include', 'Toujours'], ['exclude', 'Jamais']];
 const MARKERS = {
@@ -9,9 +13,6 @@ const MARKERS = {
   full: { radius: 8, weight: 4, color: '#c9530c', fillColor: '#fff', fillOpacity: 1 },
   off: { radius: 5, weight: 2, color: '#596876', fillColor: '#fff', fillOpacity: 0.8 },
 };
-
-const $ = (id) => document.getElementById(id);
-const dateFormat = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
 // base is the saved configuration, draft the one being edited. sha is only
 // known when the configuration was read through the API.
@@ -23,25 +24,7 @@ let centres = [];
 let map;
 let circle;
 
-function element(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-}
-
-function formatDate(iso) {
-  const [year, month, day] = iso.split('-').map(Number);
-  return dateFormat.format(new Date(year, month - 1, day));
-}
-
-const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
 const token = () => localStorage.getItem(TOKEN_KEY);
-
-async function loadJSON(name) {
-  const response = await fetch(`data/${name}.json`, { cache: 'no-cache' });
-  if (!response.ok) throw new Error(`${name}.json : HTTP ${response.status}`);
-  return response.json();
-}
 
 function setStatus(text, link) {
   $('status').replaceChildren(text);
@@ -276,26 +259,95 @@ function bindEvents() {
   });
 }
 
-async function start() {
-  let sessions;
-  [base, centres, sessions, meta] = await Promise.all(['config', 'centres', 'sessions', 'meta'].map(loadJSON));
+const tabs = ['map', 'trends'];
+
+function showTab(name) {
+  for (const tab of tabs) {
+    const selected = tab === name;
+    $(`view-${tab}`).hidden = !selected;
+    $(`tab-${tab}`).setAttribute('aria-selected', selected);
+    $(`tab-${tab}`).tabIndex = selected ? 0 : -1;
+  }
+  // The selection can change on the map, and neither view can be measured
+  // while hidden.
+  if (name === 'trends') renderTrends();
+  else map?.invalidateSize();
+}
+
+function bindTabs() {
+  for (const [i, tab] of tabs.entries()) {
+    $(`tab-${tab}`).addEventListener('click', () => showTab(tab));
+    $(`tab-${tab}`).addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      const other = tabs[(i + 1) % tabs.length];
+      showTab(other);
+      $(`tab-${other}`).focus();
+    });
+  }
+}
+
+async function start(data) {
+  ({ config: base, centres, meta } = data);
   draft = base;
-  const byCentre = Map.groupBy(sessions, (s) => s.centre);
+  const byCentre = Map.groupBy(data.sessions, (s) => s.centre);
   for (const centre of centres) {
     centre.km = distanceFrom(draft.origin, centre);
     centre.sessions = byCentre.get(centre.id) ?? [];
   }
+  $('unlock').hidden = true;
+  $('tabs').hidden = false;
+  $('lock').hidden = false;
+  showTab('map');
   createMap();
   $('centres').append(...centres.map(createRow));
   $('radius').disabled = false;
   renderMeta();
   renderToken();
   bindEvents();
+  bindTabs();
   render();
+  initTrends(data.history, centres, (centre) => isWatched(draft, centre));
   if (token() && isRepository(meta.repository)) await tryPull();
 }
 
-start().catch((error) => {
-  console.error(error);
-  $('checked').textContent = 'Données indisponibles, réessayer plus tard.';
+async function download() {
+  const response = await fetch('data/data.bin', { cache: 'no-cache' });
+  if (!response.ok) throw new Error(`data.bin : HTTP ${response.status}`);
+  return response.arrayBuffer();
+}
+
+async function unlock(password, remember) {
+  const button = $('unlock').querySelector('button');
+  button.disabled = true;
+  $('unlock-status').textContent = 'Ouverture…';
+  try {
+    const data = await open(password, await sealed);
+    if (remember) localStorage.setItem(PASSWORD_KEY, password);
+    $('password').value = '';
+    await start(data);
+  } catch (error) {
+    if (error instanceof PasswordError) {
+      localStorage.removeItem(PASSWORD_KEY);
+      $('unlock-status').textContent = error.message;
+      $('password').select();
+    } else {
+      console.error(error);
+      $('unlock-status').textContent = 'Données indisponibles, réessayer plus tard.';
+    }
+  } finally {
+    button.disabled = false;
+  }
+}
+
+const sealed = download();
+sealed.catch(() => {}); // reported by unlock
+
+$('unlock').addEventListener('submit', (event) => {
+  event.preventDefault();
+  unlock($('password').value, $('remember').checked);
 });
+$('lock').addEventListener('click', () => {
+  localStorage.removeItem(PASSWORD_KEY);
+  location.reload();
+});
+if (localStorage.getItem(PASSWORD_KEY)) unlock(localStorage.getItem(PASSWORD_KEY), true);

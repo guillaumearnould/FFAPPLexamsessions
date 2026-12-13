@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="robots" content="noindex">
-  <title>Examens FFA : centres surveillés</title>
+  <title>Examens FFA</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
   <link rel="stylesheet" href="style.css">
@@ -16,65 +16,150 @@
 <body>
   <header>
     <h1>Examens théoriques FFA</h1>
-    <p id="checked">Chargement…</p>
+    <p id="checked"></p>
+    <button id="lock" type="button" hidden>Verrouiller</button>
   </header>
 
-  <div id="map" role="region" aria-label="Carte des centres d'examen"></div>
+  <form id="unlock">
+    <label for="password">Mot de passe</label>
+    <input type="text" autocomplete="username" value="ffa" hidden>
+    <input id="password" type="password" autocomplete="current-password" required autofocus>
+    <label class="check"><input id="remember" type="checkbox"> Rester connecté sur cet appareil</label>
+    <button type="submit" class="primary">Ouvrir</button>
+    <p id="unlock-status" role="status"></p>
+  </form>
 
-  <main>
-    <section class="radius">
-      <label for="radius">Rayon autour de <span id="origin">l'origine</span></label>
-      <output id="radius-value" for="radius"></output>
-      <input id="radius" type="range" min="25" max="600" step="5" disabled>
-      <p id="summary"></p>
-      <ul class="legend">
-        <li><i class="dot open"></i>Surveillé, places</li>
-        <li><i class="dot full"></i>Surveillé, complet</li>
-        <li><i class="dot off"></i>Non surveillé</li>
-      </ul>
-    </section>
+  <div id="tabs" role="tablist" aria-label="Vues" hidden>
+    <button id="tab-map" type="button" role="tab" aria-controls="view-map" aria-selected="true">Carte</button>
+    <button id="tab-trends" type="button" role="tab" aria-controls="view-trends" aria-selected="false" tabindex="-1">Tendances</button>
+  </div>
 
-    <div id="warnings"></div>
+  <div id="view-map" role="tabpanel" aria-labelledby="tab-map" hidden>
+    <div id="map" role="region" aria-label="Carte des centres d'examen"></div>
 
-    <section>
-      <h2>Centres</h2>
-      <ul id="centres"></ul>
-    </section>
+    <main>
+      <section class="radius">
+        <label for="radius">Rayon autour de <span id="origin">l'origine</span></label>
+        <output id="radius-value" for="radius"></output>
+        <input id="radius" type="range" min="25" max="600" step="5" disabled>
+        <p id="summary"></p>
+        <ul class="legend">
+          <li><i class="dot open"></i>Surveillé, places</li>
+          <li><i class="dot full"></i>Surveillé, complet</li>
+          <li><i class="dot off"></i>Non surveillé</li>
+        </ul>
+      </section>
 
-    <section class="actions">
-      <h2>Configuration</h2>
-      <div class="buttons">
-        <button id="copy" type="button">Copier la config</button>
-        <a id="edit" class="button" target="_blank" rel="noopener" hidden>Modifier sur GitHub</a>
+      <div id="warnings"></div>
+
+      <section>
+        <h2>Centres</h2>
+        <ul id="centres"></ul>
+      </section>
+
+      <section class="actions">
+        <h2>Configuration</h2>
+        <div class="buttons">
+          <button id="copy" type="button">Copier la config</button>
+          <a id="edit" class="button" target="_blank" rel="noopener" hidden>Modifier sur GitHub</a>
+        </div>
+        <pre id="config-text" hidden></pre>
+
+        <details id="token-panel">
+          <summary>Token GitHub <span id="token-state"></span></summary>
+          <p>Permet d'enregistrer depuis cette page. Token fine-grained limité à ce dépôt, permission Contents en lecture et écriture. Il reste dans ce navigateur et n'est envoyé qu'à api.github.com.</p>
+          <form id="token-form">
+            <label for="token">Token</label>
+            <input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+            <div class="buttons">
+              <button type="submit">Mémoriser</button>
+              <button id="forget" type="button" hidden>Oublier</button>
+            </div>
+          </form>
+        </details>
+      </section>
+    </main>
+
+    <aside id="bar" aria-label="État de la configuration" hidden>
+      <div id="changes">
+        <strong>Modifications non enregistrées</strong>
+        <ul id="diff"></ul>
+        <div class="buttons">
+          <button id="save" type="button" class="primary" hidden>Enregistrer</button>
+          <button id="copy-changes" type="button">Copier la config</button>
+          <button id="reset" type="button">Annuler</button>
+        </div>
       </div>
-      <pre id="config-text" hidden></pre>
+      <p id="status" role="status"></p>
+    </aside>
+  </div>
 
-      <details id="token-panel">
-        <summary>Token GitHub <span id="token-state"></span></summary>
-        <p>Permet d'enregistrer depuis cette page. Token fine-grained limité à ce dépôt, permission Contents en lecture et écriture. Il reste dans ce navigateur et n'est envoyé qu'à api.github.com.</p>
-        <form id="token-form">
-          <label for="token">Token</label>
-          <input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>
-          <div class="buttons">
-            <button type="submit">Mémoriser</button>
-            <button id="forget" type="button" hidden>Oublier</button>
-          </div>
-        </form>
-      </details>
-    </section>
-  </main>
-
-  <aside id="bar" aria-label="État de la configuration" hidden>
-    <div id="changes">
-      <strong>Modifications non enregistrées</strong>
-      <ul id="diff"></ul>
-      <div class="buttons">
-        <button id="save" type="button" class="primary" hidden>Enregistrer</button>
-        <button id="copy-changes" type="button">Copier la config</button>
-        <button id="reset" type="button">Annuler</button>
-      </div>
+  <div id="view-trends" role="tabpanel" aria-labelledby="tab-trends" hidden>
+    <div class="filters">
+      <label>Centres <select id="scope"></select></label>
+      <label>Période
+        <select id="period">
+          <option value="30">30 derniers jours</option>
+          <option value="90" selected>90 derniers jours</option>
+          <option value="365">12 derniers mois</option>
+          <option value="0">Depuis le début</option>
+        </select>
+      </label>
+      <p id="trends-note"></p>
     </div>
-    <p id="status" role="status"></p>
-  </aside>
+    <ul id="tiles"></ul>
+    <div class="figures">
+      <figure id="months" class="wide">
+        <figcaption>
+          <h2>Où reste-t-il des places ?</h2>
+          <p class="note"></p>
+        </figcaption>
+        <ul class="keys">
+          <li><i class="key l0"></i>Complet</li>
+          <li><i class="key l1"></i>1 à 3 places</li>
+          <li><i class="key l2"></i>4 à 7</li>
+          <li><i class="key l3"></i>8 à 12</li>
+          <li><i class="key l4"></i>13 à 20</li>
+          <li><i class="key l5"></i>21 et plus</li>
+        </ul>
+        <div class="body"></div>
+      </figure>
+      <figure id="lead" class="weeks">
+        <figcaption>
+          <h2>Jusqu'à quand réserver ?</h2>
+          <p class="note"></p>
+        </figcaption>
+        <div class="body"></div>
+      </figure>
+      <figure id="reopen" class="weeks">
+        <figcaption>
+          <h2>Quand les sessions complètes rouvrent-elles ?</h2>
+          <p class="note"></p>
+        </figcaption>
+        <div class="body"></div>
+      </figure>
+      <figure id="open">
+        <figcaption>
+          <h2>L'offre se réduit-elle ?</h2>
+          <p class="note"></p>
+        </figcaption>
+        <div class="body"></div>
+      </figure>
+      <figure id="flows">
+        <figcaption>
+          <h2>Places libérées et places prises</h2>
+          <p class="note"></p>
+        </figcaption>
+        <div class="body"></div>
+      </figure>
+      <figure id="sessions" class="wide">
+        <figcaption>
+          <h2>Session par session</h2>
+          <p class="note"></p>
+        </figcaption>
+        <div class="body"></div>
+      </figure>
+    </div>
+  </div>
 </body>
 </html>
