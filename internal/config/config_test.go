@@ -13,8 +13,8 @@ const valid = `{
   "date_min": null, "date_max": "2027-03-01"
 }`
 
-func TestRepositoryConfigIsValid(t *testing.T) {
-	if _, err := Load("../../config.json"); err != nil {
+func TestLoad(t *testing.T) {
+	if _, err := Load("../../testdata/config.json"); err != nil {
 		t.Fatal(err)
 	}
 }

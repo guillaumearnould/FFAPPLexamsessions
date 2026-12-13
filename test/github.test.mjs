@@ -5,7 +5,7 @@ import { afterEach, test } from 'node:test';
 import { ConflictError, isRepository, readConfig, writeConfig } from '../site/github.js';
 import { withMode } from '../site/lib.js';
 
-const published = JSON.parse(readFileSync(new URL('../config.json', import.meta.url), 'utf8'));
+const published = JSON.parse(readFileSync(new URL('../testdata/config.json', import.meta.url), 'utf8'));
 const realFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = realFetch;

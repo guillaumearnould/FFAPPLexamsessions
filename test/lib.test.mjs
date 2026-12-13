@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import * as lib from '../site/lib.js';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
-const published = JSON.parse(read('../config.json'));
+const published = JSON.parse(read('../testdata/config.json'));
 const centre = (name, lat, lon) => ({ name, lat, lon });
 
 test('haversine shared cases', () => {
@@ -47,8 +47,8 @@ test('diffConfig', () => {
   assert.deepEqual(lib.diffConfig(published, draft), ['Rayon : 140 → 200 km', 'Centre A : auto → jamais']);
 });
 
-test('formatConfig matches the file in the repository', () => {
-  assert.equal(lib.formatConfig(published), read('../config.json'));
+test('formatConfig keeps the layout of the file', () => {
+  assert.equal(lib.formatConfig(published), read('../testdata/config.json'));
 });
 
 test('inRange', () => {

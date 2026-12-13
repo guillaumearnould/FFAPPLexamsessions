@@ -1,0 +1,12 @@
+{
+  "origin": {
+    "name": "Lyon",
+    "lat": 45.7578,
+    "lon": 4.832
+  },
+  "radius_km": 140,
+  "include": [],
+  "exclude": [],
+  "date_min": null,
+  "date_max": null
+}
