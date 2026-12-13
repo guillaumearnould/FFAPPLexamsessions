@@ -1,3 +1,5 @@
 /_site/
+/history.bin
+/history.json
 /state.json
 /watcher

@@ -9,6 +9,8 @@ import (
 
 	"ffasessions/internal/config"
 	"ffasessions/internal/ffa"
+	"ffasessions/internal/history"
+	"ffasessions/internal/vault"
 	"ffasessions/internal/watch"
 )
 
@@ -21,41 +23,63 @@ func TestWrite(t *testing.T) {
 			{Centre: ffa.Centre{Key: "2", Name: "B"}},
 		},
 		Sessions:  []ffa.Session{{CentreKey: "1", Date: "2027-01-01", Time: "09:00", Places: 2}},
+		History:   &history.History{},
 		CheckedAt: time.Date(2026, 12, 12, 6, 0, 0, 0, time.UTC),
 	}
-	first, err := Write(dir, data)
+	data.History.Record(data.CheckedAt, data.Sessions)
+	password, err := vault.NewPassword("un mot de passe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := Write(dir, password, data)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	var centres []map[string]any
-	read(t, filepath.Join(dir, "centres.json"), &centres)
-	if centres[0]["distance_km"] != 12.3 || centres[0]["reason"] != "radius" || centres[1]["lat"] != nil {
-		t.Errorf("centres %v", centres)
+	sealed, err := os.ReadFile(filepath.Join(dir, FileName))
+	if err != nil {
+		t.Fatal(err)
 	}
-	var meta map[string]any
-	read(t, filepath.Join(dir, "meta.json"), &meta)
-	if meta["checked_at"] != "2026-12-12T06:00:00Z" || len(meta["without_coordinates"].([]any)) != 1 {
-		t.Errorf("meta %v", meta)
+	plain, err := password.Open(sealed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Centres, Sessions []map[string]any
+		Meta              map[string]any
+		History           history.History
+	}
+	if err := json.Unmarshal(plain, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Centres[0]["distance_km"] != 12.3 || got.Centres[0]["reason"] != "radius" || got.Centres[1]["lat"] != nil {
+		t.Errorf("centres %v", got.Centres)
+	}
+	if got.Meta["checked_at"] != "2026-12-12T06:00:00Z" || len(got.Meta["without_coordinates"].([]any)) != 1 {
+		t.Errorf("meta %v", got.Meta)
+	}
+	if len(got.Sessions) != 1 || len(got.History.Checks) != 1 || len(got.History.Sessions) != 1 {
+		t.Errorf("sessions %v, historique %+v", got.Sessions, got.History)
 	}
 
 	data.CheckedAt = data.CheckedAt.Add(24 * time.Hour)
-	if same, _ := Write(dir, data); same != first {
+	data.History.Record(data.CheckedAt, data.Sessions)
+	if same, _ := Write(dir, password, data); same != first {
 		t.Error("le hash ne doit pas dépendre de l'heure de vérification")
 	}
 	data.Sessions[0].Places = 1
-	if changed, _ := Write(dir, data); changed == first {
+	if changed, _ := Write(dir, password, data); changed == first {
 		t.Error("le hash doit changer avec les places")
 	}
 }
 
-func read(t *testing.T, path string, v any) {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
+func TestWriteWithoutPassword(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data")
+	hash, err := Write(dir, "", Data{Config: &config.Config{}, History: &history.History{}})
+	if err != nil || hash == "" {
+		t.Fatalf("hash %q, %v", hash, err)
 	}
-	if err := json.Unmarshal(data, v); err != nil {
-		t.Fatal(err)
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Error("rien ne doit être écrit sans mot de passe")
 	}
 }

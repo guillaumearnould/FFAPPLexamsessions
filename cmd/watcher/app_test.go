@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"ffasessions/internal/history"
 	"ffasessions/internal/state"
 )
 
@@ -30,12 +31,14 @@ func newHarness(t *testing.T) *harness {
 	}
 	h := &harness{t: t, page: string(fixture)}
 	h.app = app{
-		configPath: filepath.Join(dir, "config.json"),
-		statePath:  filepath.Join(dir, "state.json"),
-		outDir:     filepath.Join(dir, "data"),
-		outputPath: filepath.Join(dir, "output"),
-		now:        time.Date(2026, 12, 12, 6, 7, 0, 0, time.UTC),
-		fetch:      func(context.Context) ([]byte, error) { return []byte(h.page), h.err },
+		configPath:  filepath.Join(dir, "config.json"),
+		statePath:   filepath.Join(dir, "state.json"),
+		historyPath: filepath.Join(dir, "history.json"),
+		backupPath:  filepath.Join(dir, "history.bin"),
+		outDir:      filepath.Join(dir, "data"),
+		outputPath:  filepath.Join(dir, "output"),
+		now:         time.Date(2026, 12, 12, 6, 7, 0, 0, time.UTC),
+		fetch:       func(context.Context) ([]byte, error) { return []byte(h.page), h.err },
 		notify: func(_ context.Context, m string) error {
 			if h.down {
 				return errors.New("telegram indisponible")
@@ -57,6 +60,18 @@ func (h *harness) configure(radius int, exclude string) {
 	}
 }
 
+// setPlaces changes the first session of a watched centre.
+func (h *harness) setPlaces(places string) {
+	h.t.Helper()
+	const cell = "<td>Aéroclub du Dauphiné</td>"
+	before, after, ok := strings.Cut(h.page, cell)
+	if !ok {
+		h.t.Fatal("centre absent de la fixture")
+	}
+	after = after[strings.Index(after, "</tr>"):]
+	h.page = before + cell + "<td>" + places + "</td><td></td>" + after
+}
+
 // step runs once and checks the number of messages sent.
 func (h *harness) step(name string, wantErr bool, want int) []string {
 	h.t.Helper()
@@ -72,19 +87,11 @@ func (h *harness) step(name string, wantErr bool, want int) []string {
 
 func TestOpeningIsNotifiedOnce(t *testing.T) {
 	h := newHarness(t)
-	const cell = "<td>Aéroclub du Dauphiné</td>"
-	start := strings.Index(h.page, cell)
-	if start < 0 {
-		t.Fatal("centre absent de la fixture")
-	}
-	before, after := h.page[:start], h.page[start:]
-	after = after[strings.Index(after, "</tr>"):]
-
-	h.page = before + cell + "<td><b>Complet</b></td><td></td>" + after
+	h.setPlaces("<b>Complet</b>")
 	h.step("initialisation", false, 0)
 	h.step("sans changement", false, 0)
 
-	h.page = before + cell + "<td>2</td><td></td>" + after
+	h.setPlaces("2")
 	h.down = true
 	h.step("envoi impossible", true, 0)
 	h.down = false
@@ -145,17 +152,62 @@ func TestDryRunKeepsState(t *testing.T) {
 	h := newHarness(t)
 	h.keepState = true
 	h.step("simulation", false, 0)
-	if _, err := os.Stat(h.statePath); !os.IsNotExist(err) {
-		t.Error("l'état ne doit pas être écrit")
+	for _, path := range []string{h.statePath, h.historyPath, h.backupPath} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%s ne doit pas être écrit", filepath.Base(path))
+		}
 	}
 }
 
-func TestDataChangedOutput(t *testing.T) {
+func TestOutputs(t *testing.T) {
 	h := newHarness(t)
 	h.step("initialisation", false, 0)
+	h.password = "un mot de passe"
 	h.step("sans changement", false, 0)
 	got, err := os.ReadFile(h.outputPath)
-	if err != nil || string(got) != "data_changed=true\ndata_changed=false\n" {
+	if want := "data_changed=true\npublish=false\ndata_changed=false\npublish=true\n"; err != nil || string(got) != want {
 		t.Errorf("sortie %q, %v", got, err)
 	}
+}
+
+func TestHistoryIsRestoredFromBackup(t *testing.T) {
+	h := newHarness(t)
+	h.setPlaces("<b>Complet</b>")
+	h.password = "un mot de passe"
+	checks := func() int {
+		past, err := history.Load(h.historyPath)
+		if err != nil || past == nil || len(past.Sessions) != 455 {
+			t.Fatalf("historique %v, %v", past, err)
+		}
+		return len(past.Checks)
+	}
+	lose := func() {
+		if err := os.Remove(h.historyPath); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.step("initialisation", false, 0)
+	h.down = true
+	h.setPlaces("2")
+	h.step("relevé conservé malgré l'échec d'envoi", true, 0)
+	h.down = false
+	if n := checks(); n != 2 {
+		t.Errorf("%d relevés, attendu 2", n)
+	}
+
+	lose()
+	h.step("reprise depuis la sauvegarde", false, 1)
+	if n := checks(); n != 3 {
+		t.Errorf("%d relevés, attendu 3", n)
+	}
+
+	lose()
+	h.password = "un autre mot de passe"
+	if m := h.step("mot de passe changé", false, 1)[0]; !strings.Contains(m, "Historique") {
+		t.Errorf("message %q", m)
+	}
+	if n := checks(); n != 1 {
+		t.Errorf("%d relevés, attendu 1", n)
+	}
+	h.step("alerte unique", false, 0)
 }

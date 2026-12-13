@@ -3,29 +3,37 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"time"
 
+	"ffasessions/internal/atomicfile"
 	"ffasessions/internal/config"
 	"ffasessions/internal/export"
 	"ffasessions/internal/ffa"
+	"ffasessions/internal/history"
 	"ffasessions/internal/state"
+	"ffasessions/internal/vault"
 	"ffasessions/internal/watch"
 )
 
 type app struct {
-	configPath string
-	statePath  string
-	outDir     string
-	outputPath string // GITHUB_OUTPUT, optional
-	repository string
-	keepState  bool
-	now        time.Time
-	fetch      func(context.Context) ([]byte, error)
-	notify     func(context.Context, string) error
+	configPath  string
+	statePath   string
+	historyPath string
+	backupPath  string
+	outDir      string
+	outputPath  string // GITHUB_OUTPUT, optional
+	repository  string
+	password    vault.Password // nothing is published when empty
+	keepState   bool
+	now         time.Time
+	fetch       func(context.Context) ([]byte, error)
+	notify      func(context.Context, string) error
 }
 
 func (a *app) run(ctx context.Context) error {
@@ -65,10 +73,14 @@ func (a *app) run(ctx context.Context) error {
 	}
 	log.Printf("%d sessions à venir, %d centres dont %d surveillés", len(sessions), len(centres), watched)
 
-	hash, err := export.Write(a.outDir, export.Data{
+	past, historyErr := a.loadHistory()
+	log.Printf("%d sessions modifiées depuis le relevé précédent", past.Record(a.now, sessions))
+
+	hash, err := export.Write(a.outDir, a.password, export.Data{
 		Config:       cfg,
 		Centres:      centres,
 		Sessions:     sessions,
+		History:      past,
 		UnknownNames: unknown,
 		Repository:   a.repository,
 		CheckedAt:    a.now,
@@ -76,8 +88,14 @@ func (a *app) run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("export : %w", err)
 	}
+	if err := a.saveHistory(past); err != nil {
+		return fmt.Errorf("enregistrement de l'historique : %w", err)
+	}
 
 	var messages []string
+	if historyErr != nil {
+		messages = append(messages, historyMessage(historyErr))
+	}
 	if st.Failing {
 		messages = append(messages, recoveryMessage())
 		st.Failing = false
@@ -108,7 +126,47 @@ func (a *app) run(ctx context.Context) error {
 	if err := a.save(st); err != nil {
 		return err
 	}
-	return a.output("data_changed", changed)
+	return errors.Join(a.output("data_changed", changed), a.output("publish", a.password != ""))
+}
+
+// loadHistory falls back to the encrypted backup when the file is missing. It
+// always returns a usable history, with an error if past data was lost.
+func (a *app) loadHistory() (*history.History, error) {
+	past, err := history.Load(a.historyPath)
+	if past != nil {
+		return past, nil
+	}
+	sealed, readErr := os.ReadFile(a.backupPath)
+	if errors.Is(readErr, fs.ErrNotExist) {
+		return &history.History{}, err
+	}
+	data, openErr := a.password.Open(sealed)
+	if openErr = errors.Join(readErr, openErr); openErr == nil {
+		past, openErr = history.Decode(data)
+	}
+	if openErr != nil {
+		return &history.History{}, errors.Join(err, fmt.Errorf("sauvegarde : %w", openErr))
+	}
+	log.Print("historique repris depuis la sauvegarde")
+	return past, nil
+}
+
+func (a *app) saveHistory(past *history.History) error {
+	if a.keepState {
+		return nil
+	}
+	if err := past.Save(a.historyPath); err != nil || a.password == "" {
+		return err
+	}
+	data, err := json.Marshal(past)
+	if err != nil {
+		return err
+	}
+	sealed, err := a.password.Seal(data)
+	if err != nil {
+		return err
+	}
+	return atomicfile.Write(a.backupPath, sealed)
 }
 
 func (a *app) load(ctx context.Context) (*config.Config, *ffa.Page, error) {

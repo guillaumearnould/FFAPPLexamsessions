@@ -68,6 +68,11 @@ func failureMessage(err error) string {
 		"\nPas de nouvelle alerte avant le retour à la normale."
 }
 
+func historyMessage(err error) string {
+	return "<b>Historique des places perdu</b>\n" + html.EscapeString(err.Error()) +
+		"\nLes relevés reprennent à zéro."
+}
+
 func recoveryMessage() string {
 	return "<b>Surveillance FFA rétablie</b>"
 }

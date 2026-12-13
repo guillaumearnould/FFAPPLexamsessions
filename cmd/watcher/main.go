@@ -15,6 +15,7 @@ import (
 
 	"ffasessions/internal/ffa"
 	"ffasessions/internal/telegram"
+	"ffasessions/internal/vault"
 )
 
 func main() {
@@ -30,7 +31,9 @@ func start() error {
 	var dryRun bool
 	flag.StringVar(&a.configPath, "config", "config.json", "fichier de configuration")
 	flag.StringVar(&a.statePath, "state", "state.json", "fichier d'état")
-	flag.StringVar(&a.outDir, "out", "_site/data", "dossier des données exportées")
+	flag.StringVar(&a.historyPath, "history", "history.json", "historique des places")
+	flag.StringVar(&a.backupPath, "backup", "history.bin", "sauvegarde chiffrée de l'historique")
+	flag.StringVar(&a.outDir, "out", "_site/data", "dossier des données de la page")
 	flag.StringVar(&input, "input", "", "page HTML locale à lire à la place du site FFA")
 	flag.BoolVar(&dryRun, "dry-run", false, "affiche les messages sans les envoyer ni modifier l'état")
 	flag.Parse()
@@ -42,6 +45,12 @@ func start() error {
 	a.now = time.Now().In(paris)
 	a.repository = os.Getenv("GITHUB_REPOSITORY")
 	a.outputPath = os.Getenv("GITHUB_OUTPUT")
+
+	if text := os.Getenv("SITE_PASSWORD"); text == "" {
+		log.Print("::warning::SITE_PASSWORD absent : la page n'est pas publiée")
+	} else if a.password, err = vault.NewPassword(text); err != nil {
+		log.Printf("::warning::SITE_PASSWORD refusé, la page n'est pas publiée : %v", err)
+	}
 
 	client := &http.Client{Timeout: 30 * time.Second}
 	a.fetch = func(ctx context.Context) ([]byte, error) {
