@@ -6,7 +6,8 @@
   },
   "radius_km": 150,
   "include": [
-    "CRA01 - AURA - Bâtiment des aéroclubs - Lyon BRON"
+    "CRA01 - AURA - Bâtiment des aéroclubs - Lyon BRON",
+    "Aéroclub de la Côte d'Or"
   ],
   "exclude": [],
   "date_min": null,
