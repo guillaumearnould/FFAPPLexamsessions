@@ -10,6 +10,7 @@ permissions: {}
 
 concurrency:
   group: keepalive
+  cancel-in-progress: false
 
 jobs:
   enable:

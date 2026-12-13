@@ -28,9 +28,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: read
     outputs:
-      deploy: ${{ github.event_name != 'schedule' || steps.watcher.outputs.data_changed == 'true' }}
+      deploy: ${{ steps.pages.outcome == 'success' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,9 +52,24 @@ jobs:
       - name: Restore state
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: state.json
+          path: |
+            state.json
+            history.json
           key: state-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: state-
+
+      # The cache can be evicted, the history is also kept as an artifact.
+      - name: Restore history backup
+        if: hashFiles('history.json') == ''
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=history&per_page=100" \
+            --jq '[.artifacts[] | select(.expired | not)] | max_by(.created_at).id // empty')
+          if [ -n "$id" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/history.zip"
+            unzip -o "$RUNNER_TEMP/history.zip"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Run watcher
         id: watcher
@@ -61,19 +77,33 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
 
       - name: Save state
         if: always() && hashFiles('state.json') != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: state.json
+          path: |
+            state.json
+            history.json
           key: state-${{ github.run_id }}-${{ github.run_attempt }}
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.watcher.outputs.publish == 'true'
+        with:
+          name: history
+          path: history.bin
+          retention-days: 90
+
       - name: Assemble site
+        if: steps.watcher.outputs.publish == 'true'
         run: cp -R site/. _site/
 
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        if: github.event_name != 'schedule' || steps.watcher.outputs.data_changed == 'true'
+      - id: pages
+        if: >-
+          steps.watcher.outputs.publish == 'true' &&
+          (github.event_name != 'schedule' || steps.watcher.outputs.data_changed == 'true')
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site
 
