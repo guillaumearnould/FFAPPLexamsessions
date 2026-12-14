@@ -26,10 +26,16 @@ let circle;
 
 const token = () => localStorage.getItem(TOKEN_KEY);
 
-function setStatus(text, link, label = 'Voir le commit') {
+function setStatus(text, link) {
   $('status').replaceChildren(text);
-  if (link) $('status').append(' ', element('a', { href: link, target: '_blank', rel: 'noopener', textContent: label }));
+  if (link) $('status').append(' ', element('a', { href: link, target: '_blank', rel: 'noopener', textContent: 'Voir le commit' }));
   renderBar();
+}
+
+// Shown under the header button, so that it is visible from both tabs.
+function setSyncStatus(text, link) {
+  $('sync-status').replaceChildren(text);
+  if (link) $('sync-status').append(' ', element('a', { href: link, target: '_blank', rel: 'noopener', textContent: 'Suivre le passage' }));
 }
 
 function nextSessions(centre) {
@@ -158,6 +164,7 @@ function renderToken() {
   $('token-state').textContent = stored ? '(mémorisé)' : '';
   $('forget').hidden = !stored;
   $('sync').hidden = !stored || !isRepository(meta.repository);
+  setSyncStatus('');
   $('token').value = '';
 }
 
@@ -226,11 +233,12 @@ async function save() {
 
 async function sync() {
   $('sync').disabled = true;
+  setSyncStatus('');
   try {
     const runURL = await startWatch(meta.repository, token());
-    setStatus('Synchronisation lancée, recharger la page dans quelques minutes.', runURL, 'Suivre le passage');
+    setSyncStatus('Synchronisation lancée, recharger la page dans quelques minutes.', runURL);
   } catch (error) {
-    setStatus(error.message);
+    setSyncStatus(error.message);
   } finally {
     $('sync').disabled = false;
   }

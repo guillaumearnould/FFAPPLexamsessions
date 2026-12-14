@@ -15,9 +15,15 @@
 </head>
 <body>
   <header>
-    <h1>Examens théoriques FFA</h1>
-    <p id="checked"></p>
-    <button id="lock" type="button" hidden>Verrouiller</button>
+    <div class="title">
+      <h1>Examens théoriques FFA</h1>
+      <p id="checked"></p>
+    </div>
+    <div class="buttons">
+      <button id="sync" type="button" hidden>Synchroniser</button>
+      <button id="lock" type="button" hidden>Verrouiller</button>
+    </div>
+    <p id="sync-status" role="status"></p>
   </header>
 
   <form id="unlock">
@@ -60,7 +66,6 @@
       <section class="actions">
         <h2>Configuration</h2>
         <div class="buttons">
-          <button id="sync" type="button" class="primary" hidden>Synchroniser maintenant</button>
           <button id="copy" type="button">Copier la config</button>
           <a id="edit" class="button" target="_blank" rel="noopener" hidden>Modifier sur GitHub</a>
         </div>
