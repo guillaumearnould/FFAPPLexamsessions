@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { afterEach, test } from 'node:test';
 
-import { ConflictError, isRepository, readConfig, writeConfig } from '../site/github.js';
+import { ConflictError, isRepository, readConfig, startWatch, writeConfig } from '../site/github.js';
 import { withMode } from '../site/lib.js';
 
 const published = JSON.parse(readFileSync(new URL('../testdata/config.json', import.meta.url), 'utf8'));
@@ -15,7 +15,7 @@ function reply(status, body) {
   const calls = [];
   globalThis.fetch = async (url, init) => {
     calls.push({ url, init });
-    return new Response(JSON.stringify(body), { status });
+    return new Response(status === 204 ? null : JSON.stringify(body), { status });
   };
   return calls;
 }
@@ -48,6 +48,22 @@ test('errors', async () => {
   }
   reply(200, { sha: 'x', content: btoa('{}') });
   await assert.rejects(readConfig('o/r', 'secret'), /invalide/);
+});
+
+test('startWatch', async () => {
+  const calls = reply(204);
+  assert.equal(await startWatch('o/r', 'secret'), 'https://github.com/o/r/actions/workflows/watch.yml');
+  const [{ url, init }] = calls;
+  assert.equal(url, 'https://api.github.com/repos/o/r/actions/workflows/watch.yml/dispatches');
+  assert.equal(init.method, 'POST');
+  assert.equal(init.headers.Authorization, 'Bearer secret');
+  assert.deepEqual(JSON.parse(init.body), { ref: 'main' });
+
+  reply(200, { html_url: 'https://github.com/o/r/actions/runs/1' });
+  assert.equal(await startWatch('o/r', 'secret'), 'https://github.com/o/r/actions/runs/1');
+
+  reply(403, {});
+  await assert.rejects(startWatch('o/r', 'secret'), /permission Actions/);
 });
 
 test('isRepository', () => {

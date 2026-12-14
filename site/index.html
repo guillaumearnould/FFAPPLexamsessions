@@ -60,6 +60,7 @@
       <section class="actions">
         <h2>Configuration</h2>
         <div class="buttons">
+          <button id="sync" type="button" class="primary" hidden>Synchroniser maintenant</button>
           <button id="copy" type="button">Copier la config</button>
           <a id="edit" class="button" target="_blank" rel="noopener" hidden>Modifier sur GitHub</a>
         </div>
@@ -67,7 +68,7 @@
 
         <details id="token-panel">
           <summary>Token GitHub <span id="token-state"></span></summary>
-          <p>Permet d'enregistrer depuis cette page. Token fine-grained limité à ce dépôt, permission Contents en lecture et écriture. Il reste dans ce navigateur et n'est envoyé qu'à api.github.com.</p>
+          <p>Permet d'enregistrer et de synchroniser depuis cette page. Token fine-grained limité à ce dépôt, permissions Contents et Actions en lecture et écriture. Il reste dans ce navigateur et n'est envoyé qu'à api.github.com.</p>
           <form id="token-form">
             <label for="token">Token</label>
             <input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>

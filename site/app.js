@@ -1,5 +1,5 @@
 import { $, element, formatDate, plural } from './dom.js';
-import { ConflictError, isRepository, readConfig, writeConfig } from './github.js';
+import { ConflictError, isRepository, readConfig, startWatch, writeConfig } from './github.js';
 import { diffConfig, distanceFrom, formatConfig, inRange, isWatched, modeOf, withMode } from './lib.js';
 import { initTrends, renderTrends } from './trends.js';
 import { open, PasswordError } from './vault.js';
@@ -26,9 +26,9 @@ let circle;
 
 const token = () => localStorage.getItem(TOKEN_KEY);
 
-function setStatus(text, link) {
+function setStatus(text, link, label = 'Voir le commit') {
   $('status').replaceChildren(text);
-  if (link) $('status').append(' ', element('a', { href: link, target: '_blank', rel: 'noopener', textContent: 'Voir le commit' }));
+  if (link) $('status').append(' ', element('a', { href: link, target: '_blank', rel: 'noopener', textContent: label }));
   renderBar();
 }
 
@@ -157,6 +157,7 @@ function renderToken() {
   const stored = Boolean(token());
   $('token-state').textContent = stored ? '(mémorisé)' : '';
   $('forget').hidden = !stored;
+  $('sync').hidden = !stored || !isRepository(meta.repository);
   $('token').value = '';
 }
 
@@ -223,6 +224,18 @@ async function save() {
   }
 }
 
+async function sync() {
+  $('sync').disabled = true;
+  try {
+    const runURL = await startWatch(meta.repository, token());
+    setStatus('Synchronisation lancée, recharger la page dans quelques minutes.', runURL, 'Suivre le passage');
+  } catch (error) {
+    setStatus(error.message);
+  } finally {
+    $('sync').disabled = false;
+  }
+}
+
 async function tryPull() {
   try {
     await pull();
@@ -243,6 +256,7 @@ function bindEvents() {
     fitCircle();
   });
   $('save').addEventListener('click', save);
+  $('sync').addEventListener('click', sync);
   $('token-form').addEventListener('submit', (event) => {
     event.preventDefault();
     localStorage.setItem(TOKEN_KEY, $('token').value.trim());
