@@ -2,7 +2,7 @@ name: watch
 
 on:
   schedule:
-    - cron: '11 */6 * * *'
+    - cron: '11 * * * *'
       timezone: 'Europe/Paris'
   workflow_dispatch:
   push:
